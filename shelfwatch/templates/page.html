@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="{{ lang }}">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>{{ row.name ~ " · " if view == "product" }}Shelfwatch</title>
+<style nonce="{{ nonce }}">
+*{box-sizing:border-box;margin:0}:root{--ink:#1d2327;--soft:#566067;--line:#cdd3d6;--ground:#e9ecee;--tag:#ffd400;--num:Bahnschrift,"DIN Alternate","Roboto Condensed","Arial Narrow",Arial,sans-serif;color-scheme:light}
+body{background:var(--ground);color:var(--ink);font:16px/1.45 "Segoe UI Variable Text","Segoe UI","SF Pro Text",Roboto,Arial,sans-serif}a{color:inherit;text-underline-offset:3px}
+header{background:var(--ink);color:#fff}header>div,main{max-width:1360px;margin:auto;padding:0 28px}header>div{display:flex;flex-wrap:wrap;align-items:center;gap:6px 28px;min-height:64px}.logo{font:700 25px/1 var(--num);text-decoration:none;margin-inline-end:auto;padding:14px 0}.logo span{background:var(--tag);color:var(--ink);padding:3px 7px;margin-inline-start:3px}
+nav a{display:inline-block;padding:20px 2px 16px;margin-inline-start:24px;text-decoration:none;border-bottom:4px solid transparent}nav a:hover,nav a[aria-current]{border-color:var(--tag)}
+main{padding-block:34px 70px}h1{font:700 clamp(30px,4vw,48px)/1.08 var(--num);letter-spacing:-.01em;text-wrap:balance}h2{font:700 24px/1.2 var(--num);margin:44px 0 14px}.soft{color:var(--soft)}
+.facts{display:flex;flex-wrap:wrap;gap:10px 54px;margin:22px 0 30px}.facts div{display:flex;align-items:baseline;gap:12px}.facts b{font:700 42px/1 var(--num)}
+.tools{display:flex;flex-wrap:wrap;gap:12px 24px;align-items:center;margin-bottom:14px}input[type=search]{font:inherit;padding:10px 14px;border:1px solid var(--line);border-radius:4px;background:#fff;width:min(340px,100%)}label{display:flex;gap:9px;align-items:center}input[type=checkbox]{width:19px;height:19px;accent-color:var(--ink)}:focus-visible{outline:3px solid #257de0;outline-offset:2px}
+.scroll{overflow-x:auto;background:#fff;border-top:9px solid var(--ink)}table{border-collapse:collapse;width:100%}th,td{text-align:start;padding:9px 16px;border-bottom:1px solid var(--line);vertical-align:middle}th{font-weight:600;font-size:15px;white-space:nowrap}thead th{vertical-align:bottom}td.p,th.p{text-align:end;white-space:nowrap}tbody tr:hover{background:#f5f7f8}.name{min-width:230px;font-weight:600}.name a{text-decoration:none}.name a:hover{text-decoration:underline}tr[hidden]{display:none}
+.tag{display:inline-flex;align-items:flex-start;font-family:var(--num);font-variant-numeric:tabular-nums;padding:5px 8px 4px;line-height:1}.tag b{font-size:25px;font-weight:700}.tag sup{font-size:13px;font-weight:700;line-height:1.1;margin-inline-start:2px}.tag.low{background:var(--tag)}.tag.mine{outline:1.5px solid var(--ink)}.tag.out{color:#69737a;text-decoration:line-through}.tag.out b{font-weight:400}
+.up{font-weight:700}ul{list-style:none;padding:0}.log li{padding:10px 0;border-bottom:1px solid var(--line);display:grid;grid-template-columns:130px 1fr;gap:14px;overflow-wrap:anywhere}.log time{color:var(--soft);font-variant-numeric:tabular-nums;white-space:nowrap}
+.shops{display:grid;grid-template-columns:repeat(auto-fit,minmax(250px,1fr));gap:26px}.shops li{border-top:4px solid var(--ink);padding-top:10px}.shops .bad{border-color:#c02a1c}.shops .half{border-color:#d28e05}.shops b{display:block;font-size:18px}.note{overflow-wrap:anywhere;font-size:14px}
+figure{background:#fff;border-top:9px solid var(--ink);padding:20px 20px 12px;position:relative;margin:24px 0}svg{display:block;width:100%;height:auto;overflow:visible}svg text{font:13px "Segoe UI",Arial,sans-serif;fill:var(--soft)}svg .end{fill:var(--ink);font-weight:600}.grid{stroke:#e3e7e9}.cross{stroke:var(--soft);stroke-dasharray:3 3;visibility:hidden}
+#tip{position:absolute;display:none;background:var(--ink);color:#fff;padding:9px 13px;font-size:14px;pointer-events:none;white-space:nowrap;border-radius:4px;z-index:3}#tip i{display:inline-block;width:12px;height:3px;margin-inline-end:8px;vertical-align:middle}
+@media(max-width:760px){header>div,main{padding-inline:16px}nav a{margin:0 18px 0 0;padding:6px 0 10px}.facts b{font-size:32px}th,td{padding:8px 10px}.name{min-width:150px}.log li{grid-template-columns:1fr;gap:0}figure{padding:12px 4px;overflow-x:auto}svg{min-width:640px}}
+</style>
+</head>
+<body>
+<header><div><a class="logo" href="/">Shelf<span>watch</span></a><nav><a href="/"{{ ' aria-current="page"'|safe if view == "compare" }}>{{ t.compare }}</a><a href="/changes"{{ ' aria-current="page"'|safe if view == "changes" }}>{{ t.changes }}</a><a href="/shelfwatch.xlsx" download>{{ t.excel }}</a></nav></div></header>
+<main>
+{% macro log(events) %}
+<ul class="log">{% for e in events %}<li><time>{{ e.at[:16]|replace("T", " ") }}</time><span>{% if e.product %}<a href="/product?id={{ e.product }}">{{ describe(e) }}</a>{% else %}{{ describe(e) }}{% endif %}</span></li>{% endfor %}</ul>
+{% if not events %}<p class="soft">{{ t.none }}</p>{% endif %}
+{% endmacro %}
+{% macro offer(p, low) %}{% if p and p.cents is not none %}{{ tag(p.cents, "out" if not p.in_stock else "low" if p.cents == low) }}{% if not p.in_stock %}<br><small class="soft">{{ t.sold_out }}</small>{% endif %}{% endif %}{% endmacro %}
+
+{% if view == "compare" %}
+<h1>{{ t.title }}</h1><p class="soft">{{ t.updated.format(t=updated) if rows else t.empty }}</p>
+{% if mine.all %}<div class="facts"><div><b>{{ mine.best }}</b><span>{{ t.i_cheapest }}</span></div><div><b>{{ mine.above }}</b><span>{{ t.i_above }}</span></div><div><b>{{ "%.0f"|format(mine.avg) }}%</b><span>{{ t.avg }}</span></div></div>{% endif %}
+{% if rows %}
+<div class="tools"><input type="search" id="find" placeholder="{{ t.search }}" aria-label="{{ t.search }}">{% if mine.all %}<label><input type="checkbox" id="above">{{ t.only_above }}</label>{% endif %}<span class="soft">{{ t.legend }}</span></div>
+<div class="scroll"><table id="table"><thead><tr><th>{{ t.product }}</th>{% if mine.all %}<th class="p">{{ t.mine }}</th>{% endif %}{% for n in names.values() %}<th class="p">{{ n }}</th>{% endfor %}{% if mine.all %}<th>{{ t.place }}</th>{% endif %}</tr></thead><tbody>
+{% for r in rows if r.offers or r.own %}{% set low, above = r.low, r.above %}
+<tr data-n="{{ r.name|lower }}"{{ " data-above"|safe if above is not none and above > 0 }}><td class="name"><a href="/product?id={{ (r.offers.values()|first).id if r.offers else r.own.sku|urlencode }}">{{ r.name }}</a></td>
+{% if mine.all %}<td class="p">{% if r.own %}{{ tag(r.own.cents, "mine") }}{% endif %}</td>{% endif %}
+{% for id in names %}<td class="p">{{ offer(r.offers.get(id), low) }}</td>{% endfor %}
+{% if mine.all %}<td>{% if not r.own %}<span class="soft">{{ t.not_mine }}</span>{% elif above is none %}<span class="soft">{{ t.alone }}</span>{% elif above < 0 %}{{ t.cheapest }}{% elif above == 0 %}{{ t.same }}{% else %}<span class="up">{{ t.above.format(p="%.0f"|format(above)) }}</span>{% endif %}</td>{% endif %}</tr>
+{% endfor %}</tbody></table></div>
+<h2>{{ t.recent }}</h2>{{ log(events) }}<p><br><a href="/changes">{{ t.all_changes }}</a></p>
+{% endif %}
+<h2>{{ t.shops }}</h2><ul class="shops">{% for s in shops %}<li class="{{ {'failed': 'bad', 'partly': 'half'}.get(s.state, '') }}"><b>{{ s.name }}</b>{% if s.state %}{{ t[s.state] }}, {{ s.seen }} {{ t.seen }}<br><span class="soft">{{ t.last }}: {{ s.at[:16]|replace("T", " ") }}</span>{% if s.note %}<p class="note">{{ s.note }}</p>{% endif %}{% endif %}</li>{% endfor %}</ul>
+
+{% elif view == "changes" %}
+<h1>{{ t.changes }}</h1><br>{{ log(events) }}
+
+{% else %}
+<p><a href="/">← {{ t.back_link }}</a></p><br><h1>{{ row.name }}</h1>
+{% if chart %}
+<figure><svg id="chart" viewBox="0 0 {{ chart.w }} {{ chart.h }}" role="img" aria-label="{{ t.history }}">
+{% for y, s in chart.ys %}<line class="grid" x1="{{ chart.left }}" x2="{{ chart.right }}" y1="{{ y }}" y2="{{ y }}"/><text x="{{ chart.left - 10 }}" y="{{ y + 4 }}" text-anchor="end">{{ s }}</text>{% endfor %}
+{% for x, s in chart.xs %}<text x="{{ x }}" y="{{ chart.h - 8 }}" text-anchor="middle">{{ s }}</text>{% endfor %}
+{% for s in chart.lines %}<path d="{{ s.path }}" fill="none" stroke="{{ s.color }}" stroke-width="2"{{ ' stroke-dasharray="7 5"'|safe if s.dash }}/>{% if s.label %}<path d="M{{ chart.right + 4 }} {{ s.y }}L{{ chart.right + 16 }} {{ s.label }}" stroke="{{ s.color }}" fill="none"/><text class="end" x="{{ chart.right + 21 }}" y="{{ s.label + 4 }}">{{ s.name }}</text>{% endif %}{% endfor %}
+<line class="cross" id="cross" y1="{{ chart.top }}" y2="{{ chart.bottom }}"/></svg><div id="tip"></div></figure>
+{% endif %}
+<div class="scroll"><table><thead><tr><th>{{ t.shop }}</th><th class="p">{{ t.price|capitalize }}</th><th>{{ t.product }}</th></tr></thead><tbody>
+{% if row.own %}<tr><td>{{ t.mine }}</td><td class="p">{{ tag(row.own.cents, "mine") }}</td><td>{{ row.own.name }}</td></tr>{% endif %}
+{% for id, p in row.offers|dictsort %}<tr><td>{{ names[id] }}</td><td class="p">{{ offer(p, row.low) }}</td><td>{{ p.name }}{% if p.url %}<br><a href="{{ p.url }}" rel="noopener noreferrer" target="_blank">{{ t.open }}</a>{% endif %}</td></tr>{% endfor %}
+</tbody></table></div>
+<h2>{{ t.changes }}</h2>{{ log(events) }}
+{% endif %}
+</main>
+<script nonce="{{ nonce }}">
+{% if view == "compare" %}
+const find=document.getElementById('find'),above=document.getElementById('above'),rows=[...document.querySelectorAll('#table tbody tr')];
+const sift=()=>{const q=find.value.trim().toLowerCase().split(/\s+/);for(const r of rows)r.hidden=!q.every(w=>r.dataset.n.includes(w))||above?.checked&&!('above' in r.dataset)};
+if(find)find.oninput=sift;if(above)above.onchange=sift;
+{% elif view == "product" and chart %}
+const D={{ chart.data }},svg=document.getElementById('chart'),tip=document.getElementById('tip'),cross=document.getElementById('cross');
+const day=new Intl.DateTimeFormat('{{ lang }}',{dateStyle:'medium',timeZone:'UTC'}),cur=new Intl.NumberFormat('{{ lang }}',{minimumFractionDigits:2});
+svg.onpointermove=e=>{const b=svg.getBoundingClientRect(),x=(e.clientX-b.left)/b.width*D.w,k=(x-D.left)/(D.right-D.left);if(k<0||k>1){hide();return}
+ cross.setAttribute('x1',x);cross.setAttribute('x2',x);cross.style.visibility='visible';tip.replaceChildren(Object.assign(document.createElement('b'),{textContent:day.format((D.t0+k*D.span)*1000)}));
+ for(const l of D.lines){const p=l.p.filter(q=>q[0]<=k*D.span).pop();if(!p||p[1]===null)continue;const r=document.createElement('div'),i=document.createElement('i');i.style.background=l.c==='#1d2327'?'#fff':l.c;r.append(i,`${l.n}: ${cur.format(p[1]/100)}${p[2]?'':' ({{ t.sold_out }})'}`);tip.append(r)}
+ tip.style.display='block';tip.style.left=Math.min(e.clientX-b.left+34,b.width-tip.offsetWidth)+'px';tip.style.top=Math.max(0,e.clientY-b.top-20)+'px'};
+const hide=()=>{tip.style.display='none';cross.style.visibility='hidden'};svg.onpointerleave=hide;
+{% endif %}
+</script>
+</body>
+</html>

@@ -1,0 +1,33 @@
+[watch]
+language = "en"          # en, de or ru: the language of reports and messages
+currency = "EUR"
+every = "6h"             # how often `shelfwatch watch` looks: 30m, 6h, 1d
+delay = 1.5              # seconds between two requests to the same shop
+alert_percent = 1        # smaller price changes are saved, but no message is sent
+
+[own]
+file = "my-prices.csv"   # your own prices: sku, name, price, ean. Remove this part if you have none.
+
+[notify]
+# telegram_chat = "123456789"          and the variable SHELFWATCH_TELEGRAM_TOKEN
+# email_to = ["you@example.com"]       and SHELFWATCH_SMTP, SHELFWATCH_SMTP_USER, SHELFWATCH_SMTP_PASSWORD
+# webhook = "https://example.com/hook"
+
+# A shop with lists: one selector for the box around a product, then one for each part of it.
+# "css" takes the text, "css@attribute" an attribute, "@attribute" one of the box itself, "a || b" the first that is there.
+[[shop]]
+name = "Example shop"
+start = "https://example.com/coffee"
+item = ".product-card"
+next = "a.next-page"
+fields.name = "h3"
+fields.price = ".price-sale || .price"
+fields.url = "a@href"
+fields.ean = "@data-ean"
+fields.stock = ".availability"
+
+# A shop whose product pages carry schema.org data, as most do: links are enough, no selectors for prices.
+[[shop]]
+name = "Another shop"
+start = ["https://example.org/coffee"]
+follow = "a.product-link"

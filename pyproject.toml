@@ -1,0 +1,19 @@
+[project]
+name = "shelfwatch"
+version = "1.0.0"
+description = "Watches prices in other shops and tells you what changed"
+requires-python = ">=3.11"
+dependencies = ["beautifulsoup4>=4.12", "lxml>=5", "openpyxl>=3.1", "jinja2>=3.1"]
+
+[project.scripts]
+shelfwatch = "shelfwatch.cli:main"
+
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools]
+packages = ["shelfwatch"]
+
+[tool.setuptools.package-data]
+shelfwatch = ["templates/*.html", "examples/*"]
