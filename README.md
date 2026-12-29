@@ -4,7 +4,11 @@ Watches prices in other shops and tells you what changed. It keeps the history, 
 different shops next to your own price, writes an Excel report and sends messages to Telegram, e-mail or your
 own system.
 
+![Prices of coffee in three shops next to the own price](docs/comparison.webp)
+
 Python 3.11 or newer, SQLite and four libraries. It needs no browser and no outside service.
+
+![Price of one coffee in three shops over a month](docs/product.webp)
 
 ## Try it without the internet
 
