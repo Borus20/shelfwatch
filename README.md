@@ -77,4 +77,4 @@ the one for reports and messages; everyone can choose their own on the page. The
 `python -m unittest discover -s tests` takes about twelve seconds. The last group plays the whole demo month
 over HTTP and compares the result with what the shops really showed.
 
-All rights reserved.
+All rights reserved. See [LICENSE](LICENSE).
