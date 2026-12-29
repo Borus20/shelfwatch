@@ -1,23 +1,26 @@
-"""Words of the reports in English, German and Russian."""
-EN = {
-    "title": "Prices on the shelf", "compare": "Comparison", "changes": "Changes", "shops": "Shops", "excel": "Excel report", "product": "Product", "mine": "My price", "place": "My place",
-    "cheapest": "cheapest", "same": "same as the cheapest", "above": "+{p}% above the cheapest", "alone": "nobody else has it", "sold_out": "sold out", "not_mine": "Not in my list", "when": "When", "shop": "Shop", "what": "What happened", "old": "Before", "new": "Now", "diff": "Change",
-    "price": "price", "new_product": "new product", "gone": "no longer offered", "back": "offered again", "out_of_stock": "sold out", "in_stock": "in stock again", "trouble": "cannot be read", "recovered": "can be read again",
-    "price_up": "dearer", "price_down": "cheaper", "history": "Price history", "ok": "fine", "partly": "partly read", "failed": "not read", "seen": "products", "runs": "looks", "last": "Last look", "none": "Nothing has changed yet.", "empty": "No prices yet. Run `shelfwatch run` first.",
-    "i_cheapest": "Nobody is cheaper", "i_above": "Someone is cheaper", "avg": "On average above the cheapest", "digest": "{n} changes", "more": "and {n} more", "back_link": "All products", "open": "Open in the shop", "search": "Find a product", "only_above": "Only where someone is cheaper", "updated": "Prices as of {t} UTC", "legend": "A yellow tag marks the lowest price among goods in stock.", "recent": "Latest changes", "all_changes": "All changes", "day": "Day",
+"""Words of the page, the reports and the messages: one JSON file per language in texts/."""
+
+import json
+from importlib.resources import files
+
+LANGUAGES = {
+    "en": "English",
+    "es": "Español",
+    "pt": "Português",
+    "fr": "Français",
+    "de": "Deutsch",
+    "it": "Italiano",
+    "ru": "Русский",
+    "tr": "Türkçe",
+    "zh": "中文",
+    "ja": "日本語",
+    "ko": "한국어",
+    "hi": "हिन्दी",
+    "id": "Bahasa Indonesia",
+    "ar": "العربية",
 }
-DE = {
-    "title": "Preise im Regal", "compare": "Vergleich", "changes": "Änderungen", "shops": "Shops", "excel": "Excel-Bericht", "product": "Produkt", "mine": "Mein Preis", "place": "Mein Platz",
-    "cheapest": "am günstigsten", "same": "gleich dem günstigsten", "above": "{p} % über dem günstigsten", "alone": "sonst niemand", "sold_out": "ausverkauft", "not_mine": "Nicht in meiner Liste", "when": "Wann", "shop": "Shop", "what": "Was ist passiert", "old": "Vorher", "new": "Jetzt", "diff": "Änderung",
-    "price": "Preis", "new_product": "neues Produkt", "gone": "nicht mehr im Angebot", "back": "wieder im Angebot", "out_of_stock": "ausverkauft", "in_stock": "wieder auf Lager", "trouble": "nicht lesbar", "recovered": "wieder lesbar",
-    "price_up": "teurer", "price_down": "günstiger", "history": "Preisverlauf", "ok": "in Ordnung", "partly": "teilweise gelesen", "failed": "nicht gelesen", "seen": "Produkte", "runs": "Durchläufe", "last": "Zuletzt", "none": "Noch hat sich nichts geändert.", "empty": "Noch keine Preise. Zuerst `shelfwatch run` starten.",
-    "i_cheapest": "Niemand ist günstiger", "i_above": "Jemand ist günstiger", "avg": "Im Schnitt über dem günstigsten", "digest": "{n} Änderungen", "more": "und {n} weitere", "back_link": "Alle Produkte", "open": "Im Shop öffnen", "search": "Produkt suchen", "only_above": "Nur wo jemand günstiger ist", "updated": "Preise vom {t} UTC", "legend": "Das gelbe Schild zeigt den niedrigsten Preis unter lieferbaren Waren.", "recent": "Letzte Änderungen", "all_changes": "Alle Änderungen", "day": "Tag",
+RIGHT_TO_LEFT = {"ar"}
+
+TEXTS = {
+    code: json.loads(files(__package__).joinpath("texts", f"{code}.json").read_text("utf-8")) for code in LANGUAGES
 }
-RU = {
-    "title": "Цены на полке", "compare": "Сравнение", "changes": "Изменения", "shops": "Магазины", "excel": "Отчёт в Excel", "product": "Товар", "mine": "Моя цена", "place": "Моё место",
-    "cheapest": "дешевле всех", "same": "наравне с самым дешёвым", "above": "на {p}% выше самой низкой", "alone": "больше ни у кого нет", "sold_out": "нет в наличии", "not_mine": "Нет в моём списке", "when": "Когда", "shop": "Магазин", "what": "Что случилось", "old": "Было", "new": "Стало", "diff": "Разница",
-    "price": "цена", "new_product": "новый товар", "gone": "больше не продаётся", "back": "снова продаётся", "out_of_stock": "закончился", "in_stock": "снова в наличии", "trouble": "не читается", "recovered": "снова читается",
-    "price_up": "дороже", "price_down": "дешевле", "history": "История цены", "ok": "в порядке", "partly": "прочитан частично", "failed": "не прочитан", "seen": "товаров", "runs": "проверок", "last": "Последняя проверка", "none": "Пока ничего не изменилось.", "empty": "Цен ещё нет. Сначала запустите `shelfwatch run`.",
-    "i_cheapest": "Никого нет дешевле", "i_above": "Есть кто-то дешевле", "avg": "В среднем выше самой низкой", "digest": "Изменений: {n}", "more": "и ещё {n}", "back_link": "Все товары", "open": "Открыть в магазине", "search": "Найти товар", "only_above": "Только где есть кто-то дешевле", "updated": "Цены на {t} UTC", "legend": "Жёлтый ценник: самая низкая цена среди товаров в наличии.", "recent": "Последние изменения", "all_changes": "Все изменения", "day": "День",
-}
-TEXTS = {"en": EN, "de": DE, "ru": RU}

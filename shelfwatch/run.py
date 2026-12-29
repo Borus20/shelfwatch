@@ -1,5 +1,4 @@
 """One look at every shop."""
-from __future__ import annotations
 
 import logging
 import time
@@ -27,10 +26,15 @@ def look(shop: Shop, fetcher: Fetcher) -> tuple[list, list[str], str, float]:
     return offers, problems, error, time.monotonic() - started
 
 
-def run(store: Store, cfg: Config, at: datetime | None = None, fetcher: Callable[[], Fetcher] | None = None) -> list[Summary]:
+def run(
+    store: Store, cfg: Config, at: datetime | None = None, fetcher: Callable[[], Fetcher] | None = None
+) -> list[Summary]:
     """Shops are read side by side, each one slowly; the results are saved one after another."""
     make = fetcher or (lambda: Fetcher(cfg.delay))
     with ThreadPoolExecutor(min(8, len(cfg.shops))) as pool:
         looks = list(pool.map(lambda s: look(s, make()), cfg.shops))
     now = at or datetime.now(timezone.utc)
-    return [store.record(s.name, offers, now, seconds=sec, error=error, problems=problems) for s, (offers, problems, error, sec) in zip(cfg.shops, looks)]
+    return [
+        store.record(s.name, offers, now, seconds=sec, error=error, problems=problems)
+        for s, (offers, problems, error, sec) in zip(cfg.shops, looks)
+    ]

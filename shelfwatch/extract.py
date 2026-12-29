@@ -1,5 +1,4 @@
 """Products out of web pages: by CSS selectors on lists, by schema.org data on product pages."""
-from __future__ import annotations
 
 import json
 import re
@@ -16,7 +15,7 @@ from .prices import parse_price
 
 @dataclass
 class Offer:
-    key: str              # what identifies the product inside this shop
+    key: str  # what identifies the product inside this shop
     name: str
     cents: int | None
     url: str = ""
@@ -25,7 +24,10 @@ class Offer:
 
 
 def pick(node: Tag, spec: str) -> str:
-    """".price" is the text of the first match, "a@href" an attribute, "@data-ean" one of the node itself, "x || y" a second choice."""
+    """Reads one part of a product.
+
+    ".price" is the text of the first match, "a@href" an attribute, "@data-ean" one of the node itself,
+    "x || y" a second choice."""
     for one in spec.split("||"):
         css, _, attr = one.strip().partition("@")
         found = node.select_one(css) if css else node
@@ -53,7 +55,14 @@ def from_list(page: Page, soup: BeautifulSoup, shop: Shop) -> Iterator[Offer]:
         url = urljoin(page.url, url) if url else ""
         if urlsplit(url).scheme not in ("http", "https"):  # a page must not smuggle in a javascript: link
             url = ""
-        yield Offer(_key(url, ean, name), name, parse_price(get("price")), url, ean, not any(w.lower() in stock for w in shop.out_of_stock))
+        yield Offer(
+            _key(url, ean, name),
+            name,
+            parse_price(get("price")),
+            url,
+            ean,
+            not any(w.lower() in stock for w in shop.out_of_stock),
+        )
 
 
 def _walk(data) -> Iterator[dict]:
@@ -80,18 +89,33 @@ def from_schema(page: Page, soup: BeautifulSoup) -> Offer | None:
                 continue
             offers = d.get("offers") or {}
             offers = offers if isinstance(offers, list) else [offers]
-            best = min((o for o in offers if isinstance(o, dict)), key=lambda o: parse_price(str(o.get("price", o.get("lowPrice", "")))) or 1 << 60, default={})
+            best = min(
+                (o for o in offers if isinstance(o, dict)),
+                key=lambda o: parse_price(str(o.get("price", o.get("lowPrice", "")))) or 1 << 60,
+                default={},
+            )
             price = best.get("price", best.get("lowPrice"))
             # schema.org numbers always have a point: 1.299 is one euro thirty, not a thousand
-            cents = round(float(price) * 100) if re.fullmatch(r"\d+(\.\d+)?", str(price)) else parse_price(str(price or ""))
+            cents = (
+                round(float(price) * 100) if re.fullmatch(r"\d+(\.\d+)?", str(price)) else parse_price(str(price or ""))
+            )
             ean = next((str(d[k]) for k in ("gtin13", "gtin", "gtin14", "gtin12", "gtin8") if d.get(k)), "")
             stock = str(best.get("availability", "")).rsplit("/", 1)[-1]
-            return Offer(_key(page.url, ean, d["name"]), " ".join(str(d["name"]).split()), cents, page.url, re.sub(r"\D", "", ean), stock not in ("OutOfStock", "SoldOut", "Discontinued"))
+            return Offer(
+                _key(page.url, ean, d["name"]),
+                " ".join(str(d["name"]).split()),
+                cents,
+                page.url,
+                re.sub(r"\D", "", ean),
+                stock not in ("OutOfStock", "SoldOut", "Discontinued"),
+            )
     return None
 
 
 def visit(shop: Shop, fetcher: Fetcher, problems: list[str]) -> Iterator[Offer]:
-    """Everything the shop shows. What could not be read goes to `problems`; if a list page is lost, FetchError says so."""
+    """Everything the shop shows.
+
+    What could not be read goes to `problems`; if a list page is lost, FetchError says so."""
     seen_pages: set[str] = set()
     seen_links: set[str] = set()
     for start in shop.start:

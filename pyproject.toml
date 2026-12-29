@@ -16,4 +16,7 @@ build-backend = "setuptools.build_meta"
 packages = ["shelfwatch"]
 
 [tool.setuptools.package-data]
-shelfwatch = ["templates/*.html", "examples/*"]
+shelfwatch = ["templates/*", "texts/*.json", "examples/*"]
+
+[tool.black]
+line-length = 120

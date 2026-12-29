@@ -1,5 +1,4 @@
 """Commands: init, check, run, watch, report, serve, demo."""
-from __future__ import annotations
 
 import argparse
 import logging
@@ -18,6 +17,7 @@ from .prices import money
 from .report import describe, excel
 from .run import run
 from .store import Store
+from .texts import LANGUAGES
 
 
 def look_once(cfg: Config) -> bool:
@@ -43,7 +43,10 @@ def check(cfg: Config) -> bool:
         try:
             for o in visit(shop, Fetcher(cfg.delay), problems):
                 n += 1
-                print(f"  {money(o.cents, cfg.language, cfg.currency) or 'NO PRICE':>12}  {o.name}" + ("" if o.in_stock else "  [sold out]"))
+                print(
+                    f"  {money(o.cents, cfg.language, cfg.currency) or 'NO PRICE':>12}  {o.name}"
+                    + ("" if o.in_stock else "  [sold out]")
+                )
                 if n == 8:
                     break
         except FetchError as e:
@@ -66,19 +69,26 @@ def main(argv: list[str] | None = None) -> int:
     sub.add_parser("check", help="try the selectors: show a few products of every shop, save nothing")
     sub.add_parser("run", help="look at every shop once and send what changed")
     sub.add_parser("watch", help="keep looking, as often as the config says")
-    sub.add_parser("report", help="write the Excel report").add_argument("file", nargs="?", type=Path, default=Path("shelfwatch.xlsx"))
-    for name, text in (("serve", "show the comparison in the browser"), ("demo", "three made-up shops and a month of prices, no internet needed")):
+    sub.add_parser("report", help="write the Excel report").add_argument(
+        "file", nargs="?", type=Path, default=Path("shelfwatch.xlsx")
+    )
+    for name, text in (
+        ("serve", "show the comparison in the browser"),
+        ("demo", "three made-up shops and a month of prices, no internet needed"),
+    ):
         s = sub.add_parser(name, help=text)
         s.add_argument("--port", type=int, default=8080)
         s.add_argument("--host", default="127.0.0.1")
         if name == "demo":
-            s.add_argument("--language", choices=("en", "de", "ru"), default="en")
+            s.add_argument("--language", choices=tuple(LANGUAGES), default="en")
             s.add_argument("--no-serve", action="store_true", help="only write the files")
     a = p.parse_args(argv)
     for stream in (sys.stdout, sys.stderr):
         if hasattr(stream, "reconfigure"):
             stream.reconfigure(encoding="utf-8", errors="replace")
-    logging.basicConfig(level=logging.INFO if a.verbose else logging.WARNING, format="%(asctime)s %(levelname)s %(message)s")
+    logging.basicConfig(
+        level=logging.INFO if a.verbose else logging.WARNING, format="%(asctime)s %(levelname)s %(message)s"
+    )
     try:
         if a.cmd == "init":
             source = Path(__file__).parent / "examples"
@@ -91,6 +101,7 @@ def main(argv: list[str] | None = None) -> int:
             return 0
         if a.cmd == "demo":
             from .demo import month
+
             cfg = month(Path("demo"), a.language)
             print(f"A month of prices is in {cfg.database}")
             if a.no_serve:
@@ -116,6 +127,7 @@ def main(argv: list[str] | None = None) -> int:
             print(f"{a.file} written")
             return 0
         from .web import server
+
         with server(cfg, a.host, a.port) as s:
             print(f"http://{a.host}:{a.port}  (Ctrl+C stops it)")
             s.serve_forever()

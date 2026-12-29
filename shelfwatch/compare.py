@@ -1,5 +1,4 @@
 """Puts the same product from different shops into one row, next to your own price."""
-from __future__ import annotations
 
 import sqlite3
 from dataclasses import dataclass, field
@@ -16,7 +15,7 @@ class Row:
     name: str
     ean: str = ""
     own: Own | None = None
-    offers: dict[int, sqlite3.Row] = field(default_factory=dict)   # shop id: product
+    offers: dict[int, sqlite3.Row] = field(default_factory=dict)  # shop id: product
 
     @property
     def low(self) -> int | None:

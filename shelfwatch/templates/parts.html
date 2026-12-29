@@ -1,0 +1,41 @@
+{% macro log(events) %}
+<ul class="log">
+  {% for e in events %}
+  <li>
+    <time dir="ltr">{{ e.at[:16]|replace("T", " ") }}</time>
+    {% if e.product %}
+    <a href="/product?id={{ e.product }}">{{ describe(e) }}</a>
+    {% else %}
+    <span>{{ describe(e) }}</span>
+    {% endif %}
+  </li>
+  {% else %}
+  <li class="soft">{{ t.none }}</li>
+  {% endfor %}
+</ul>
+{% endmacro %}
+
+{% macro offer(p, low) %}
+{% if p and p.cents is not none %}
+{% if p.in_stock %}
+{{ tag(p.cents, "low" if p.cents == low) }}
+{% else %}
+{{ tag(p.cents, "out") }}<br>
+<small class="soft">{{ t.sold_out }}</small>
+{% endif %}
+{% endif %}
+{% endmacro %}
+
+{% macro place(row) %}
+{% if not row.own %}
+<span class="soft">{{ t.not_mine }}</span>
+{% elif row.above is none %}
+<span class="soft">{{ t.alone }}</span>
+{% elif row.above < 0 %}
+{{ t.cheapest }}
+{% elif row.above == 0 %}
+{{ t.same }}
+{% else %}
+<strong>{{ t.above.format(p="%.0f"|format(row.above)) }}</strong>
+{% endif %}
+{% endmacro %}

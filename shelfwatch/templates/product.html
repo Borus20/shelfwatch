@@ -1,0 +1,77 @@
+{% extends "layout.html" %}
+{% import "parts.html" as parts with context %}
+{% block title %}{{ row.name }}{% endblock %}
+
+{% block main %}
+<p><a href="/">{{ "→" if rtl else "←" }} {{ t.back_link }}</a></p>
+<h1>{{ row.name }}</h1>
+
+{% if chart %}
+<figure dir="ltr">
+  <svg id="chart" viewBox="0 0 {{ chart.w }} {{ chart.h }}" role="img" aria-label="{{ t.history }}">
+    {% for y, label in chart.ys %}
+    <line class="grid" x1="{{ chart.left }}" x2="{{ chart.right }}" y1="{{ y }}" y2="{{ y }}"/>
+    <text x="{{ chart.left - 10 }}" y="{{ y + 4 }}" text-anchor="end">{{ label }}</text>
+    {% endfor %}
+    {% for x, label in chart.xs %}
+    <text x="{{ x }}" y="{{ chart.h - 8 }}" text-anchor="middle">{{ label }}</text>
+    {% endfor %}
+    {% for s in chart.lines %}
+    <path class="line{{ " dash" if s.dash }}" d="{{ s.path }}" stroke="{{ s.color }}"/>
+    {% if s.label %}
+    <path class="lead" d="M{{ chart.right + 4 }} {{ s.y }}L{{ chart.right + 16 }} {{ s.label }}" stroke="{{ s.color }}"/>
+    <text class="end" x="{{ chart.right + 21 }}" y="{{ s.label + 4 }}">{{ s.name }}</text>
+    {% endif %}
+    {% endfor %}
+    <line class="cross" id="cross" y1="{{ chart.top }}" y2="{{ chart.bottom }}"/>
+  </svg>
+  <div id="tip"></div>
+</figure>
+{% endif %}
+
+<div class="scroll">
+  <table>
+    <thead>
+      <tr>
+        <th>{{ t.shop }}</th>
+        <th class="price">{{ t.price|capitalize }}</th>
+        <th>{{ t.product }}</th>
+      </tr>
+    </thead>
+    <tbody>
+      {% if row.own %}
+      <tr>
+        <td>{{ t.mine }}</td>
+        <td class="price">{{ tag(row.own.cents, "mine") }}</td>
+        <td>{{ row.own.name }}</td>
+      </tr>
+      {% endif %}
+      {% for shop, p in row.offers|dictsort %}
+      <tr>
+        <td>{{ names[shop] }}</td>
+        <td class="price">{{ parts.offer(p, row.low) }}</td>
+        <td>
+          {{ p.name }}
+          {% if p.url %}
+          <br><a href="{{ p.url }}" rel="noopener noreferrer" target="_blank">{{ t.open }}</a>
+          {% endif %}
+        </td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+
+<h2>{{ t.changes }}</h2>
+{{ parts.log(events) }}
+{% endblock %}
+
+{% block script %}
+{% if chart %}
+<script nonce="{{ nonce }}">
+const DATA = {{ chart.data }};
+const SOLD_OUT = {{ t.sold_out|tojson }};
+{% include "product.js" %}
+</script>
+{% endif %}
+{% endblock %}

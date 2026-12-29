@@ -1,5 +1,4 @@
 """Messages to Telegram, e-mail and your own systems. Secrets come from the environment, never from the config file."""
-from __future__ import annotations
 
 import json
 import logging
@@ -27,7 +26,9 @@ def digest(events: list, cfg: Config, limit: int = 40) -> str:
 
 
 def _post(url: str, data: dict) -> None:
-    req = urllib.request.Request(url, json.dumps(data).encode(), {"Content-Type": "application/json", "User-Agent": "shelfwatch/1.0"})
+    req = urllib.request.Request(
+        url, json.dumps(data).encode(), {"Content-Type": "application/json", "User-Agent": "shelfwatch/1.0"}
+    )
     with urllib.request.urlopen(req, timeout=20) as r:
         r.read(65536)
 
@@ -45,7 +46,11 @@ def email(text: str, to: list[str]) -> None:
     host, _, port = os.environ["SHELFWATCH_SMTP"].partition(":")
     user, password = os.environ.get("SHELFWATCH_SMTP_USER", ""), os.environ.get("SHELFWATCH_SMTP_PASSWORD", "")
     m = EmailMessage()
-    m["Subject"], m["To"], m["From"] = "Shelfwatch: " + text.split("\n", 1)[0], ", ".join(to), os.environ.get("SHELFWATCH_SMTP_FROM", user)
+    m["Subject"], m["To"], m["From"] = (
+        "Shelfwatch: " + text.split("\n", 1)[0],
+        ", ".join(to),
+        os.environ.get("SHELFWATCH_SMTP_FROM", user),
+    )
     m.set_content(text)
     if port == "465":
         server = smtplib.SMTP_SSL(host, 465, timeout=20, context=ssl.create_default_context())
@@ -71,7 +76,21 @@ def notify(store: Store, cfg: Config) -> int:
     if cfg.email_to:
         channels.append(("e-mail", lambda text: email(text, cfg.email_to)))
     if cfg.webhook:
-        channels.append(("webhook", lambda text: _post(cfg.webhook, {"text": text, "events": [{k: e[k] for k in ("at", "shop_name", "name", "url", "kind", "old", "new", "note")} for e in events]})))
+        channels.append(
+            (
+                "webhook",
+                lambda text: _post(
+                    cfg.webhook,
+                    {
+                        "text": text,
+                        "events": [
+                            {k: e[k] for k in ("at", "shop_name", "name", "url", "kind", "old", "new", "note")}
+                            for e in events
+                        ],
+                    },
+                ),
+            )
+        )
     delivered = not channels
     if events:
         text = digest(events, cfg)
@@ -83,7 +102,12 @@ def notify(store: Store, cfg: Config) -> int:
                 log.error("%s: the environment variable %s is not set", name, e.args[0])
             except (OSError, smtplib.SMTPException, ValueError) as e:
                 # the address may contain the token: the log gets only the kind of the error
-                log.error("%s: not sent (%s%s)", name, type(e).__name__, f" {e.code}" if isinstance(e, urllib.error.HTTPError) else "")
+                log.error(
+                    "%s: not sent (%s%s)",
+                    name,
+                    type(e).__name__,
+                    f" {e.code}" if isinstance(e, urllib.error.HTTPError) else "",
+                )
     if delivered or not events:
         store.mark_sent(fresh[0]["id"])
     return len(events) if delivered else 0

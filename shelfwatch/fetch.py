@@ -1,5 +1,4 @@
 """A polite web client: obeys robots.txt, keeps a pause between requests, tries again when a shop stumbles."""
-from __future__ import annotations
 
 import logging
 import time
@@ -21,7 +20,7 @@ class FetchError(Exception):
 
 @dataclass
 class Page:
-    url: str      # after redirects
+    url: str  # after redirects
     text: str
 
 
@@ -39,7 +38,9 @@ class Fetcher:
 
     def _open(self, url: str) -> Page:
         self._wait(urlsplit(url).netloc)
-        req = urllib.request.Request(url, headers={"User-Agent": AGENT, "Accept": "text/html,application/xhtml+xml", "Accept-Encoding": "gzip"})
+        req = urllib.request.Request(
+            url, headers={"User-Agent": AGENT, "Accept": "text/html,application/xhtml+xml", "Accept-Encoding": "gzip"}
+        )
         with urllib.request.urlopen(req, timeout=self.timeout) as r:
             body = r.read(LIMIT + 1)
             if len(body) > LIMIT:

@@ -1,0 +1,8 @@
+{% extends "layout.html" %}
+{% import "parts.html" as parts with context %}
+{% block title %}{{ t.changes }}{% endblock %}
+
+{% block main %}
+<h1>{{ t.changes }}</h1>
+{{ parts.log(events) }}
+{% endblock %}

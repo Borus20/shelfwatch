@@ -1,6 +1,6 @@
 [watch]
-language = "en"          # en, de or ru: the language of reports and messages
-currency = "EUR"
+language = "en"          # of reports and messages: en es pt fr de it ru tr zh ja ko hi id ar
+currency = "EUR"         # any three-letter code
 every = "6h"             # how often `shelfwatch watch` looks: 30m, 6h, 1d
 delay = 1.5              # seconds between two requests to the same shop
 alert_percent = 1        # smaller price changes are saved, but no message is sent

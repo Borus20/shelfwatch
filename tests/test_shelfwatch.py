@@ -1,12 +1,14 @@
 import io
 import json
 import os
+import re
 import smtplib
 import tempfile
 import threading
 import unittest
 import urllib.error
 import urllib.request
+from dataclasses import replace
 from datetime import datetime, timedelta, timezone
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
@@ -25,7 +27,9 @@ from shelfwatch.prices import money, parse_price, similarity
 from shelfwatch.report import describe, excel
 from shelfwatch.run import run
 from shelfwatch.store import Store
-from shelfwatch.web import server, ticks
+from shelfwatch.chart import ticks
+from shelfwatch.texts import LANGUAGES, TEXTS
+from shelfwatch.web import server
 
 DAY = datetime(2026, 1, 1, tzinfo=timezone.utc)
 
@@ -33,45 +37,140 @@ DAY = datetime(2026, 1, 1, tzinfo=timezone.utc)
 class Prices(unittest.TestCase):
     def test_parse(self):
         for text, cents in {
-            "12,90 €": 1290, "€12.90": 1290, "1.234,50 €": 123450, "$1,299.00": 129900, "ab 12,90 EUR*": 1290, "1 299 ₽": 129900, "1\u00a0299,50 ₽": 129950, "15,-": 1500, "1.299,–": 129900, "1.299": 129900,
-            "0.125": 13, "0,5": 50, "CHF 1'299.90": 129990, "7": 700, "12,90 € 15,90 €": 1290, "12,90 15,90": 1290, "2.999": 299900, "12.": 1200, "1.234.567,89": 123456789, "0,999": 100, "9,999.5": 999950,
+            "12,90 €": 1290,
+            "€12.90": 1290,
+            "1.234,50 €": 123450,
+            "$1,299.00": 129900,
+            "ab 12,90 EUR*": 1290,
+            "1 299 ₽": 129900,
+            "1\u00a0299,50 ₽": 129950,
+            "15,-": 1500,
+            "1.299,–": 129900,
+            "1.299": 129900,
+            "0.125": 13,
+            "0,5": 50,
+            "CHF 1'299.90": 129990,
+            "7": 700,
+            "12,90 € 15,90 €": 1290,
+            "12,90 15,90": 1290,
+            "2.999": 299900,
+            "12.": 1200,
+            "1.234.567,89": 123456789,
+            "0,999": 100,
+            "9,999.5": 999950,
         }.items():
             self.assertEqual(parse_price(text), cents, text)
         for text in ("", None, "Preis auf Anfrage", "€"):
             self.assertIsNone(parse_price(text))
 
+    def test_parse_other_scripts(self):
+        for text, cents in {
+            "¥1,299（税込）": 129900,
+            "1,299円": 129900,
+            "₹1,29,999.00": 12999900,
+            "₩12,900": 1290000,
+            "₺1.299,90": 129990,
+            "R$ 1.299,90": 129990,
+            "Rp 125.000": 12500000,
+            "١٬٢٩٩٫٥٠ ر.س": 129950,
+            "１，２９９円": 129900,
+        }.items():
+            self.assertEqual(parse_price(text), cents, text)
+
     def test_money(self):
-        self.assertEqual([money(123450, x) for x in ("en", "de", "ru")], ["€1,234.50", "1.234,50 €", "1 234,50 €"])
-        self.assertEqual(money(-5, "de"), "−0,05 €")
+        self.assertEqual(
+            {x: money(123456750, x).replace("\u00a0", " ").replace("\u202f", " ") for x in LANGUAGES},
+            {
+                "en": "€1,234,567.50",
+                "es": "1.234.567,50 €",
+                "pt": "€ 1.234.567,50",
+                "fr": "1 234 567,50 €",
+                "de": "1.234.567,50 €",
+                "it": "1.234.567,50 €",
+                "ru": "1 234 567,50 €",
+                "tr": "€1.234.567,50",
+                "zh": "€1,234,567.50",
+                "ja": "€1,234,567.50",
+                "ko": "€1,234,567.50",
+                "hi": "€12,34,567.50",
+                "id": "€ 1.234.567,50",
+                "ar": "1,234,567.50 €",
+            },
+        )
+        self.assertEqual(money(-5, "de"), "−0,05\u00a0€")
+        self.assertEqual(money(129900, "ja", "JPY"), "¥1,299")
+        self.assertEqual(money(1250, "en", "CHF"), "CHF\u00a012.50")
 
     def test_similar_names(self):
         self.assertEqual(similarity("Kenya Nyeri, 0,25 kg", "Nyeri Kenya 250g"), 1)
         self.assertEqual(similarity("Kenya Nyeri 250 g", "Kenya Nyeri 1 kg"), 0)
         self.assertLess(similarity("Kenya Nyeri 250 g", "Colombia Huila 250 g"), 0.1)
         self.assertEqual(similarity("Café Crème 1l", "cafe creme 1000 ml"), 1)
+        self.assertEqual(similarity("Kenya Nyeri 12 oz", "Kenya Nyeri 340 g"), 1)
+        self.assertEqual(similarity("ケニア コーヒー豆 250グラム", "コーヒー豆 ケニア 250g"), 1)
+        self.assertGreater(similarity("肯尼亚咖啡豆250克", "肯尼亚咖啡豆 250g 袋装"), 0.72)
+        self.assertEqual(similarity("肯尼亚咖啡豆250克", "肯尼亚咖啡豆500克"), 0)
 
 
 class Pages(unittest.TestCase):
     def test_pick(self):
         n = BeautifulSoup('<div data-x="7"><a href="/p">Name <b>x</b></a><i class="old"></i></div>', "lxml").div
-        self.assertEqual([pick(n, s) for s in ("a", "a@href", "@data-x", ".old || a b", ".nothing")], ["Name x", "/p", "7", "x", ""])
+        self.assertEqual(
+            [pick(n, s) for s in ("a", "a@href", "@data-x", ".old || a b", ".nothing")], ["Name x", "/p", "7", "x", ""]
+        )
 
     def test_list_and_dangerous_links(self):
-        html = '<li><a href="javascript:alert(1)">A</a><u>5 €</u></li><li><a href="/b#top">B</a><u>nope</u><s>Sold out</s></li><li><u>3</u></li>'
-        got = list(from_list(Page("https://shop.test/list", html), BeautifulSoup(html, "lxml"), Shop("s", [], item="li", fields={"name": "a", "price": "u", "url": "a@href", "stock": "s"})))
-        self.assertEqual([(o.name, o.cents, o.url, o.in_stock) for o in got], [("A", 500, "", True), ("B", None, "https://shop.test/b#top", False)])
+        html = """
+            <li><a href="javascript:alert(1)">A</a><u>5 €</u></li>
+            <li><a href="/b#top">B</a><u>nope</u><s>Sold out</s></li>
+            <li><u>3</u></li>"""
+        got = list(
+            from_list(
+                Page("https://shop.test/list", html),
+                BeautifulSoup(html, "lxml"),
+                Shop("s", [], item="li", fields={"name": "a", "price": "u", "url": "a@href", "stock": "s"}),
+            )
+        )
+        self.assertEqual(
+            [(o.name, o.cents, o.url, o.in_stock) for o in got],
+            [("A", 500, "", True), ("B", None, "https://shop.test/b#top", False)],
+        )
 
     def test_schema(self):
         def read(data):
-            return from_schema(Page("https://s.test/p", ""), BeautifulSoup(f'<script type="application/ld+json">broken</script><script type="application/ld+json">{json.dumps(data)}</script>', "lxml"))
-        o = read({"@graph": [{"@type": "BreadcrumbList"}, {"@type": ["Product", "Thing"], "name": "X", "gtin13": "123", "offers": [{"price": "9.5"}, {"price": 7, "availability": "http://schema.org/OutOfStock"}]}]})
+            return from_schema(
+                Page("https://s.test/p", ""),
+                BeautifulSoup(
+                    '<script type="application/ld+json">broken</script>'
+                    f'<script type="application/ld+json">{json.dumps(data)}</script>',
+                    "lxml",
+                ),
+            )
+
+        o = read(
+            {
+                "@graph": [
+                    {"@type": "BreadcrumbList"},
+                    {
+                        "@type": ["Product", "Thing"],
+                        "name": "X",
+                        "gtin13": "123",
+                        "offers": [{"price": "9.5"}, {"price": 7, "availability": "http://schema.org/OutOfStock"}],
+                    },
+                ]
+            }
+        )
         self.assertEqual((o.name, o.cents, o.ean, o.in_stock), ("X", 700, "123", False))
-        self.assertEqual(read({"@type": "Product", "name": "Y", "offers": {"@type": "AggregateOffer", "lowPrice": "1.299"}}).cents, 130)
+        self.assertEqual(
+            read({"@type": "Product", "name": "Y", "offers": {"@type": "AggregateOffer", "lowPrice": "1.299"}}).cents,
+            130,
+        )
         self.assertIsNone(read({"@type": "Article", "name": "Z"}))
 
 
 class Local(BaseHTTPRequestHandler):
     """A server whose answers a test prescribes."""
+
     answers: dict = {}
     asked: list = []
 
@@ -110,7 +209,10 @@ class WithServer(unittest.TestCase):
 
 class Fetching(WithServer):
     def test_robots(self):
-        Local.answers = {"/robots.txt": (200, "User-agent: *\nDisallow: /private\nCrawl-delay: 4", {}), "/a": (200, "ä", {})}
+        Local.answers = {
+            "/robots.txt": (200, "User-agent: *\nDisallow: /private\nCrawl-delay: 4", {}),
+            "/a": (200, "ä", {}),
+        }
         f = self.fetcher()
         self.assertEqual(f.get(self.url + "/a").text, "ä")
         self.assertEqual(f.delay, 4)
@@ -124,7 +226,11 @@ class Fetching(WithServer):
             self.fetcher().get(self.url + "/a")
 
     def test_tries_again_and_gives_up(self):
-        Local.answers = {"/a": [(503, "", {}), (429, "", {"Retry-After": "7"}), (200, "ok", {})], "/b": (404, "", {}), "/c": (500, "", {})}
+        Local.answers = {
+            "/a": [(503, "", {}), (429, "", {"Retry-After": "7"}), (200, "ok", {})],
+            "/b": (404, "", {}),
+            "/c": (500, "", {}),
+        }
         self.assertEqual(self.fetcher().get(self.url + "/a").text, "ok")
         self.assertEqual(self.slept, [2, 7])
         for path, times in (("/b", 1), ("/c", 3)):
@@ -135,7 +241,7 @@ class Fetching(WithServer):
     def test_pause_between_requests(self):
         Local.answers = {"/a": (200, "x", {})}
         self.fetcher(delay=5).get(self.url + "/a")
-        self.assertEqual(len(self.slept), 1)      # between robots.txt and the page
+        self.assertEqual(len(self.slept), 1)  # between robots.txt and the page
         self.assertGreater(self.slept[0], 4)
 
     def test_nobody_there(self):
@@ -150,7 +256,9 @@ class History(unittest.TestCase):
 
     def look(self, *offers, **kw):
         self.n += 1
-        return self.s.record("Shop", [Offer(k, k, c, in_stock=ok) for k, c, ok in offers], DAY + timedelta(days=self.n), **kw)
+        return self.s.record(
+            "Shop", [Offer(k, k, c, in_stock=ok) for k, c, ok in offers], DAY + timedelta(days=self.n), **kw
+        )
 
     def kinds(self):
         got = [(e["kind"], e["name"], e["old"], e["new"]) for e in reversed(self.s.events(unsent=True))]
@@ -166,7 +274,9 @@ class History(unittest.TestCase):
     def test_changes(self):
         self.look(*self.BASE)
         self.look(("a", 110, True), ("b", 200, False), *self.BASE[2:], ("e", 5, True))
-        self.assertEqual(self.kinds(), [("price", "a", 100, 110), ("out_of_stock", "b", None, 200), ("new", "e", None, 5)])
+        self.assertEqual(
+            self.kinds(), [("price", "a", 100, 110), ("out_of_stock", "b", None, 200), ("new", "e", None, 5)]
+        )
         self.look(("a", 110, True), ("b", 200, True), *self.BASE[2:], ("e", 5, True))
         self.assertEqual(self.kinds(), [("in_stock", "b", None, 200)])
 
@@ -186,7 +296,7 @@ class History(unittest.TestCase):
         self.look(*self.BASE)
         self.assertEqual(self.kinds(), [])
         self.look(("a", 1, True), *self.BASE[1:])
-        self.look(("a", 1, True), *self.BASE[1:])      # seen twice: it is true
+        self.look(("a", 1, True), *self.BASE[1:])  # seen twice: it is true
         self.assertEqual(self.kinds(), [("price", "a", 100, 1)])
 
     def test_a_redesign_is_not_a_clearance(self):
@@ -194,7 +304,7 @@ class History(unittest.TestCase):
         for _ in range(3):
             self.assertEqual(self.look().state, "failed")
         self.assertEqual(self.look(*((k, None, True) for k, _, _ in self.BASE)).state, "failed")
-        self.assertEqual([k[0] for k in self.kinds()], ["trouble"])       # said once
+        self.assertEqual([k[0] for k in self.kinds()], ["trouble"])  # said once
         self.look(*self.BASE)
         self.assertEqual([k[0] for k in self.kinds()], ["recovered"])
         self.assertTrue(all(p["cents"] and not p["gone"] for p in self.s.products()))
@@ -210,10 +320,34 @@ class Comparing(unittest.TestCase):
     def test_rows(self):
         s = Store(":memory:")
         self.addCleanup(s.close)
-        s.record("One", [Offer("1", "Kenya Nyeri 250 g", 900, ean="111"), Offer("2", "House Espresso 1 kg", 2000), Offer("3", "Lonely Tea", 5)], DAY)
-        s.record("Two", [Offer("1", "Something quite different", 800, ean="111", in_stock=False), Offer("2", "Espresso House, 1000g", 2100), Offer("3", "House Espresso 250 g", 700)], DAY)
+        s.record(
+            "One",
+            [
+                Offer("1", "Kenya Nyeri 250 g", 900, ean="111"),
+                Offer("2", "House Espresso 1 kg", 2000),
+                Offer("3", "Lonely Tea", 5),
+            ],
+            DAY,
+        )
+        s.record(
+            "Two",
+            [
+                Offer("1", "Something quite different", 800, ean="111", in_stock=False),
+                Offer("2", "Espresso House, 1000g", 2100),
+                Offer("3", "House Espresso 250 g", 700),
+            ],
+            DAY,
+        )
         rows = compare(s, Config([], own=[Own("k", "Kenya", 1000, "111"), Own("e", "House Espresso 1 kg", 1900)]))
-        self.assertEqual([(r.name, sorted(p["cents"] for p in r.offers.values()), r.low) for r in rows], [("Kenya", [800, 900], 900), ("House Espresso 1 kg", [2000, 2100], 2000), ("Lonely Tea", [5], 5), ("House Espresso 250 g", [700], 700)])
+        self.assertEqual(
+            [(r.name, sorted(p["cents"] for p in r.offers.values()), r.low) for r in rows],
+            [
+                ("Kenya", [800, 900], 900),
+                ("House Espresso 1 kg", [2000, 2100], 2000),
+                ("Lonely Tea", [5], 5),
+                ("House Espresso 250 g", [700], 700),
+            ],
+        )
         self.assertAlmostEqual(rows[0].above, 11.11, 2)
         self.assertEqual(rows[1].above, -5)
 
@@ -239,8 +373,8 @@ class Notifying(WithServer):
                 self.assertEqual(notes.notify(self.s, cfg), 0)
             self.assertNotIn("botT", "".join(log.output))
             Local.answers = {}
-            self.assertEqual(notes.notify(self.s, cfg), 1)      # the 0.5% change is too small to tell
-            self.assertEqual(notes.notify(self.s, cfg), 0)      # and nothing is said twice
+            self.assertEqual(notes.notify(self.s, cfg), 1)  # the 0.5% change is too small to tell
+            self.assertEqual(notes.notify(self.s, cfg), 0)  # and nothing is said twice
         path, body = Local.asked[-1]
         self.assertEqual((path, body["chat_id"]), ("/botT/sendMessage", "42"))
         self.assertIn("Tea, €10.00 → €11.00 (+10%)", body["text"])
@@ -253,7 +387,13 @@ class Notifying(WithServer):
     def test_webhook_and_mail(self):
         self.assertEqual(notes.notify(self.s, Config([], webhook=self.url + "/hook")), 1)
         self.assertEqual(Local.asked[-1][1]["events"][0]["new"], 1100)
-        with mock.patch.object(smtplib, "SMTP_SSL") as smtp, mock.patch.dict(os.environ, {"SHELFWATCH_SMTP": "mail.test:465", "SHELFWATCH_SMTP_USER": "u", "SHELFWATCH_SMTP_PASSWORD": "p"}):
+        with (
+            mock.patch.object(smtplib, "SMTP_SSL") as smtp,
+            mock.patch.dict(
+                os.environ,
+                {"SHELFWATCH_SMTP": "mail.test:465", "SHELFWATCH_SMTP_USER": "u", "SHELFWATCH_SMTP_PASSWORD": "p"},
+            ),
+        ):
             notes.email("1 change\n\nx", ["a@b.test"])
             server_ = smtp.return_value.__enter__.return_value
             server_.login.assert_called_once_with("u", "p")
@@ -274,7 +414,15 @@ class Settings(unittest.TestCase):
 
     def test_mistakes_are_explained(self):
         shop = '[[shop]]\nname="a"\nstart="https://a.test"\n'
-        for text, words in ((shop + "itm='x'", "unknown setting 'itm'"), (shop + "item='x'", "fields.name"), ("[watch]\nevery='soon'\n" + shop, "30m"), ("", "no \\[\\[shop"), ('[[shop]]\nname="a"\nstart="ftp://a"', "not a web address"), (shop + shop, "same name"), ("x", "c.toml")):
+        for text, words in (
+            (shop + "itm='x'", "unknown setting 'itm'"),
+            (shop + "item='x'", "fields.name"),
+            ("[watch]\nevery='soon'\n" + shop, "30m"),
+            ("", "no \\[\\[shop"),
+            ('[[shop]]\nname="a"\nstart="ftp://a"', "not a web address"),
+            (shop + shop, "same name"),
+            ("x", "c.toml"),
+        ):
             with self.assertRaisesRegex(ConfigError, words):
                 self.load(text)
         with self.assertRaisesRegex(ConfigError, "line 3"):
@@ -308,7 +456,9 @@ class Everything(unittest.TestCase):
         self.addCleanup(s.close)
         world.day = 29
         now = {(p["shop"], p["name"]): (p["cents"], bool(p["in_stock"])) for p in s.products() if not p["gone"]}
-        want = {(1, f"{n} {g} g"): (c, ok) for _, n, g, c, ok in world.goods("nordic")} | {(3, f"{n} {g}g"): (c, ok) for _, n, g, c, ok in world.goods("centro")}
+        want = {(1, f"{n} {g} g"): (c, ok) for _, n, g, c, ok in world.goods("nordic")} | {
+            (3, f"{n} {g}g"): (c, ok) for _, n, g, c, ok in world.goods("centro")
+        }
         self.assertEqual({k: v for k, v in now.items() if k[0] != 2}, want)
         kinds = [e["kind"] for e in s.events(10_000)]
         self.assertEqual((kinds.count("trouble"), kinds.count("recovered")), (1, 1))
@@ -335,17 +485,40 @@ class Everything(unittest.TestCase):
         self.assertEqual(len(rows), 25)
 
     def test_languages(self):
-        for lang in ("de", "ru"):
-            with tempfile.TemporaryDirectory() as d:
-                cfg = month(Path(d), lang, days=3)
+        holes = {k: re.findall(r"\{\w+\}", v) for k, v in TEXTS["en"].items()}
+        for language, texts in TEXTS.items():
+            with self.subTest(language):
+                self.assertEqual({k: re.findall(r"\{\w+\}", v) for k, v in texts.items()}, holes)
+                self.assertTrue(all(texts.values()))
+
+                cfg = replace(self.cfg, language=language)
                 s = Store(cfg.database)
-                excel(s, cfg, io.BytesIO())
                 self.assertTrue(all(describe(e, cfg) for e in s.events()))
+                book = io.BytesIO()
+                excel(s, cfg, book)
                 s.close()
+                sheet = load_workbook(book)[texts["compare"]]
+                self.assertEqual(bool(sheet.sheet_view.rightToLeft), language == "ar")
+
+    def test_language_chosen_on_the_page(self):
+        for cookie, language in (("ar", "ar"), ("ja", "ja"), ("xx", "en"), ('"><script>', "en")):
+            address = f"http://127.0.0.1:{self.http.server_port}/"
+            request = urllib.request.Request(address, headers={"Cookie": f"shelfwatch_language={cookie}"})
+            with urllib.request.urlopen(request) as r:
+                page = r.read().decode()
+            self.assertIn(f'<html lang="{language}"', page)
+            self.assertIn(TEXTS[language]["title"], page)
 
     def test_strange_shop_does_not_stop_the_others(self):
         with Street(World()) as street, tempfile.TemporaryDirectory() as d:
-            cfg = Config([Shop("bad", ["http://127.0.0.1:9/"]), Shop("odd", [street.url + "/nordic"], item="[[["), *shops(street.url)], database=Path(d) / "x.db")
+            cfg = Config(
+                [
+                    Shop("bad", ["http://127.0.0.1:9/"]),
+                    Shop("odd", [street.url + "/nordic"], item="[[["),
+                    *shops(street.url),
+                ],
+                database=Path(d) / "x.db",
+            )
             s = Store(cfg.database)
             with self.assertLogs("shelfwatch.run", "ERROR"):
                 got = run(s, cfg, DAY, lambda: Fetcher(0, sleep=lambda x: None))
@@ -358,7 +531,11 @@ class Escaping(unittest.TestCase):
         with tempfile.TemporaryDirectory() as d:
             cfg = Config([], database=Path(d) / "x.db")
             s = Store(cfg.database)
-            s.record("<b>Shop</b>", [Offer("a", "</script><script>alert(1)</script>", 100), Offer("b", '=HYPERLINK("http://x")', 100)], DAY)
+            s.record(
+                "<b>Shop</b>",
+                [Offer("a", "</script><script>alert(1)</script>", 100), Offer("b", '=HYPERLINK("http://x")', 100)],
+                DAY,
+            )
             out = io.BytesIO()
             excel(s, cfg, out)
             s.close()

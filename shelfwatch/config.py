@@ -1,5 +1,4 @@
 """Reading shelfwatch.toml. Every mistake is reported in words, with its place in the file."""
-from __future__ import annotations
 
 import csv
 import re
@@ -9,6 +8,36 @@ from pathlib import Path
 from urllib.parse import urlsplit
 
 from .prices import parse_price
+from .texts import LANGUAGES
+
+# how shops say that something is not there; a shop can bring its own words with `out_of_stock`
+SOLD_OUT = (
+    "out of stock",
+    "sold out",
+    "unavailable",
+    "agotado",
+    "esgotado",
+    "épuisé",
+    "rupture de stock",
+    "ausverkauft",
+    "nicht verfügbar",
+    "esaurito",
+    "non disponibile",
+    "нет в наличии",
+    "распродан",
+    "tükendi",
+    "stokta yok",
+    "缺货",
+    "售罄",
+    "売り切れ",
+    "在庫切れ",
+    "품절",
+    "स्टॉक में नहीं",
+    "habis",
+    "stok kosong",
+    "نفد",
+    "غير متوفر",
+)
 
 FIELDS = {"name", "price", "url", "ean", "stock"}
 
@@ -21,12 +50,12 @@ class ConfigError(Exception):
 class Shop:
     name: str
     start: list[str]
-    item: str = ""            # a list page: one product per match of this selector
+    item: str = ""  # a list page: one product per match of this selector
     fields: dict[str, str] = field(default_factory=dict)
-    follow: str = ""          # or: links to product pages, read from their schema.org data
-    next: str = ""            # link to the next page of the list
+    follow: str = ""  # or: links to product pages, read from their schema.org data
+    next: str = ""  # link to the next page of the list
     max_pages: int = 50
-    out_of_stock: list[str] = field(default_factory=lambda: ["out of stock", "sold out", "ausverkauft", "nicht verfügbar", "нет в наличии"])
+    out_of_stock: list[str] = field(default_factory=lambda: list(SOLD_OUT))
 
 
 @dataclass
@@ -44,8 +73,8 @@ class Config:
     database: Path = Path("shelfwatch.db")
     language: str = "en"
     currency: str = "EUR"
-    every: int = 6 * 3600     # seconds between runs of `watch`
-    delay: float = 1.5        # seconds between two requests to the same shop
+    every: int = 6 * 3600  # seconds between runs of `watch`
+    delay: float = 1.5  # seconds between two requests to the same shop
     alert_percent: float = 1.0
     telegram_chat: str = ""
     email_to: list[str] = field(default_factory=list)
@@ -115,11 +144,20 @@ def load(path: Path) -> Config:
         raise ConfigError(f"{path}: there is no [[shop]] to watch")
     if len({s.name for s in shops}) < len(shops):
         raise ConfigError(f"{path}: two shops have the same name")
-    if w.get("language", "en") not in ("en", "de", "ru"):
-        raise ConfigError("[watch] language: en, de or ru")
+    if w.get("language", "en") not in LANGUAGES:
+        raise ConfigError(f"[watch] language: one of {', '.join(LANGUAGES)}")
     own = load_own(path.parent / raw["own"]["file"]) if raw.get("own", {}).get("file") else []
     mail = n.get("email_to", [])
-    return Config(shops=shops, own=own, database=path.parent / w.get("database", "shelfwatch.db"), language=w.get("language", "en"),
-                  currency=w.get("currency", "EUR"), every=duration(w.get("every", "6h")), delay=float(w.get("delay", 1.5)),
-                  alert_percent=float(w.get("alert_percent", 1)), telegram_chat=str(n.get("telegram_chat", "")),
-                  email_to=[mail] if isinstance(mail, str) else mail, webhook=n.get("webhook", ""))
+    return Config(
+        shops=shops,
+        own=own,
+        database=path.parent / w.get("database", "shelfwatch.db"),
+        language=w.get("language", "en"),
+        currency=w.get("currency", "EUR"),
+        every=duration(w.get("every", "6h")),
+        delay=float(w.get("delay", 1.5)),
+        alert_percent=float(w.get("alert_percent", 1)),
+        telegram_chat=str(n.get("telegram_chat", "")),
+        email_to=[mail] if isinstance(mail, str) else mail,
+        webhook=n.get("webhook", ""),
+    )

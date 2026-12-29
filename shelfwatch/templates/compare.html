@@ -1,0 +1,90 @@
+{% extends "layout.html" %}
+{% import "parts.html" as parts with context %}
+{% block title %}{{ t.title }}{% endblock %}
+
+{% block main %}
+<h1>{{ t.title }}</h1>
+<p class="soft">{{ t.updated.format(t=updated) if rows else t.empty }}</p>
+
+{% if mine.all %}
+<div class="facts">
+  <div><b>{{ mine.best }}</b><span>{{ t.i_cheapest }}</span></div>
+  <div><b>{{ mine.above }}</b><span>{{ t.i_above }}</span></div>
+  <div><b>{{ "%.0f"|format(mine.avg) }}%</b><span>{{ t.avg }}</span></div>
+</div>
+{% endif %}
+
+{% if rows %}
+<div class="tools">
+  <input type="search" id="find" placeholder="{{ t.search }}" aria-label="{{ t.search }}">
+  {% if mine.all %}
+  <label><input type="checkbox" id="above">{{ t.only_above }}</label>
+  {% endif %}
+  <span class="soft">{{ t.legend }}</span>
+</div>
+
+<div class="scroll">
+  <table id="table">
+    <thead>
+      <tr>
+        <th>{{ t.product }}</th>
+        {% if mine.all %}
+        <th class="price">{{ t.mine }}</th>
+        {% endif %}
+        {% for name in names.values() %}
+        <th class="price">{{ name }}</th>
+        {% endfor %}
+        {% if mine.all %}
+        <th>{{ t.place }}</th>
+        {% endif %}
+      </tr>
+    </thead>
+    <tbody>
+      {% for r in rows if r.offers or r.own %}
+      {% set id = (r.offers.values()|first).id if r.offers else r.own.sku %}
+      <tr data-name="{{ r.name|lower }}"{{ " data-above" if r.above is not none and r.above > 0 }}>
+        <td class="name"><a href="/product?id={{ id|urlencode }}">{{ r.name }}</a></td>
+        {% if mine.all %}
+        <td class="price">{{ tag(r.own.cents, "mine") if r.own }}</td>
+        {% endif %}
+        {% for shop in names %}
+        <td class="price">{{ parts.offer(r.offers.get(shop), r.low) }}</td>
+        {% endfor %}
+        {% if mine.all %}
+        <td>{{ parts.place(r) }}</td>
+        {% endif %}
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+
+<h2>{{ t.recent }}</h2>
+{{ parts.log(events) }}
+<p class="after"><a href="/changes">{{ t.all_changes }}</a></p>
+{% endif %}
+
+<h2>{{ t.shops }}</h2>
+<ul class="shops">
+  {% for s in shops %}
+  <li class="{{ s.state }}">
+    <b>{{ s.name }}</b>
+    {% if s.state %}
+    {{ t[s.state] }}, {{ t.seen.format(n=s.seen) }}<br>
+    <span class="soft">{{ t.last }}: <bdi>{{ s.at[:16]|replace("T", " ") }}</bdi></span>
+    {% if s.note %}
+    <p class="note">{{ s.note }}</p>
+    {% endif %}
+    {% endif %}
+  </li>
+  {% endfor %}
+</ul>
+{% endblock %}
+
+{% block script %}
+{% if rows %}
+<script nonce="{{ nonce }}">
+{% include "compare.js" %}
+</script>
+{% endif %}
+{% endblock %}
