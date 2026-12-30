@@ -67,7 +67,8 @@ def chart(row: Row, store: Store, cfg: Config, names: dict[int, str]) -> dict | 
             if p["cents"] is None:
                 pen = False
                 continue
-            path += f"{'V' if pen else f'M{x(_time(p['at']))} '}{y(p['cents'])}H{x(_time(n['at']) if n else t1)}"
+            begin = "V" if pen else f"M{x(_time(p['at']))} "
+            path += f"{begin}{y(p['cents'])}H{x(_time(n['at']) if n else t1)}"
             pen, end = True, p["cents"]
         lines.append(
             {
